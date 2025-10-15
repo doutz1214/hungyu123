@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NPDL深度學習AI 課程點子產生器（安全強化版）</title>
+  <style>
+    /* --- 全域樣式 --- */
+    :root{
+      --primary:#0056b3;
+      --muted:#6c757d;
+      --bg:#f8f9fa;
+      --card:#ffffff;
+      --warn:#ffc107;
+      --ink:#343a40;
+      --line:#e7e7e7;
+    }
+    *{box-sizing:border-box}
+    body{
+      font-family:'Helvetica Neue',Arial,'PingFang TC','Microsoft JhengHei',sans-serif;
+      line-height:1.8;margin:0;color:var(--ink);background:var(--bg)
+    }
+    .container{max-width:1100px;margin:auto;overflow:hidden;padding:0 2rem}
+    section{padding:4rem 0}
+    .section-title{ text-align:center;font-size:2.2rem;margin-bottom:1rem;color:var(--primary)}
+    .intro-text{ text-align:center;max-width:720px;margin:0 auto 2.2rem;color:var(--muted);font-size:1.05rem}
+
+    /* --- 卡片 --- */
+    .generator-container{
+      max-width:880px;margin:0 auto;background:var(--card);padding:2rem;border-radius:12px;
+      box-shadow:0 4px 20px rgba(0,0,0,.08)
+    }
+    .generator-container h3{
+      color:var(--primary);margin:1.6rem 0 1rem;border-left:4px solid var(--warn);padding-left:10px
+    }
+    .generator-container p{color:var(--muted);margin:.75rem 0 1rem}
+
+    /* --- C6 選擇 --- */
+    .c6-selector{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:1rem}
+    .c6-selector label{
+      display:flex;align-items:center;background:#e9ecef;padding:8px 14px;border-radius:20px;cursor:pointer;transition:.2s
+    }
+    .c6-selector input[type="checkbox"]{display:none}
+    /* :has 備援以 JS 加 .is-checked class */
+    .c6-selector label:has(input:checked), .c6-selector label.is-checked{background:#6c757d;color:#fff;font-weight:700}
+
+    /* --- 表單 --- */
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 10px}
+    .form-grid input{
+      width:100%;padding:10px;border:1px solid #ced4da;border-radius:6px;background:#fff
+    }
+
+    /* --- 上傳 --- */
+    .file-upload-container{
+      background:#f8f9fa;border:2px dashed #ced4da;border-radius:8px;padding:1rem;text-align:center;margin-bottom:1rem
+    }
+    .btn{border:none;border-radius:8px;padding:.7rem 1.1rem;cursor:pointer;font-weight:700;transition:.2s}
+    .btn-upload{background:#6c757d;color:#fff}
+    .btn-upload:hover{background:#5a6268}
+    .btn-generate{background:var(--warn);color:#212529;font-size:1.1rem}
+    .btn-generate:hover{background:#e0a800}
+    .btn-muted{background:#e9ecef;color:#212529}
+    .btn-muted:hover{background:#dde2e6}
+
+    /* --- Prompt 欄 --- */
+    #idea-prompt-input{
+      width:100%;height:280px;padding:1rem;border-radius:8px;border:1px solid #ced4da;font-size:1rem;margin:.2rem 0 1rem;
+      line-height:1.6;font-family:'Courier New',Courier,monospace;background:#fff
+    }
+
+    .btn-container{text-align:center;margin-top:1rem;display:flex;gap:.8rem;flex-wrap:wrap;justify-content:center}
+
+    /* --- 輸出 --- */
+    .idea-output{background:#ffffff;border:1px solid var(--line);border-radius:8px;padding:1rem;min-height:150px;color:#495057}
+    .idea-output h3{color:#343a40;margin:1.2em 0 .4em;border-left:3px solid #17a2b8;padding-left:8px}
+    .idea-output ul{padding-left:20px;list-style:disc}
+    .idea-output li{margin:.4em 0}
+
+    .spinner{
+      border:4px solid rgba(0,0,0,.08);width:36px;height:36px;border-radius:50%;border-left-color:var(--warn);
+      animation:spin 1s linear infinite;display:block;margin:20px auto
+    }
+    @keyframes spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+
+    .output-actions{display:none;text-align:center;margin-top:1rem;gap:.6rem;justify-content:center;flex-wrap:wrap}
+    .output-actions .btn{background:var(--warn);color:#212529}
+    .output-actions .btn.secondary{background:#6c757d;color:#fff}
+
+    footer{text-align:center;padding:2rem 0;margin-top:3rem;background:#e9ecef;color:var(--muted)}
+    footer p{margin:.5rem 0;font-size:.92rem}
+    #idea-counter{font-weight:700;color:var(--primary);font-size:1.05rem}
+
+    .hint{font-size:.92rem;color:#9aa0a6}
+    .err{color:#b00020}
+    .toast-notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background-color: #333;
+        color: white;
+        padding: 12px 20px;
+        border-radius: 8px;
+        z-index: 1000;
+        opacity: 0;
+        transition: opacity 0.3s, transform 0.3s;
+        transform: translateY(-20px);
+    }
+    .toast-notification.show {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    @media(max-width:768px){.form-grid{grid-template-columns:1fr}}
+  </style>
+
+  <!-- DOMPurify：清洗模型輸出，避免 XSS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" xintegrity="sha512-Y1zC0wFcehRz20Bbr5T3cMOLvF/VvYdkT0J0s9nB55N34uQZ83C3wryf2yD32rBwVjV4p/2h/gyv2c5/r8WvQ==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+</head>
+<body>
+  <main class="container">
+    <section id="idea-generator">
+      <h2 class="section-title">✨ NPDL深度學習AI 課程點子產生器 ✨</h2>
+      <p class="intro-text">
+        NPDL（New Pedagogies for Deep Learning）強調 6C 核心素養。此工具協助把 6C 融入課程與活動設計，快速產出可教可評的點子。
+      </p>
+
+      <div class="generator-container" role="region" aria-label="課程點子產生器">
+        <h3>步驟一：填寫課程基本資料</h3>
+        <p>選擇核心素養（可複選），並填寫教學年段與科目。</p>
+
+        <div id="c6-selector" class="c6-selector" aria-label="6C 核心素養">
+          <label><input type="checkbox" value="品格 (Character)"><span>品格</span></label>
+          <label><input type="checkbox" value="公民素養 (Citizenship)"><span>公民素養</span></label>
+          <label><input type="checkbox" value="協作 (Collaboration)"><span>協作</span></label>
+          <label><input type="checkbox" value="溝通 (Communication)"><span>溝通</span></label>
+          <label><input type="checkbox" value="創造力 (Creativity)"><span>創造力</span></label>
+          <label><input type="checkbox" value="批判思考 (Critical Thinking)"><span>批判思考</span></label>
+        </div>
+
+        <div class="form-grid">
+          <input id="grade-level" placeholder="教學年段，例如：國中二年級" aria-label="教學年段（必填）"/>
+          <input id="subject" placeholder="教學科目，例如：理化" aria-label="教學科目（必填）"/>
+        </div>
+
+        <h3>步驟二：（選填）上傳參考資料</h3>
+        <p class="hint">支援 PNG / JPEG / PDF，最大 15 MB。AI 會參考內容融入設計。</p>
+        <div class="file-upload-container">
+          <input type="file" id="file-upload-input" style="display:none" aria-label="選擇檔案"/>
+          <button class="btn btn-upload" id="btn-file">📁 選擇檔案</button>
+          <span id="file-name-display">尚未選擇任何檔案</span>
+          <div id="file-error" class="err" role="alert" style="display:none"></div>
+        </div>
+
+        <h3>步驟三：完善 AI 指令（咒語）</h3>
+        <p>下方模板會依你的選擇自動更新。可加入章節/知識點/時間等細節。</p>
+        <textarea id="idea-prompt-input" aria-label="AI 指令輸入區"></textarea>
+
+        <div class="btn-container">
+          <button class="btn btn-generate" id="btn-generate">✨ 產生課程點子</button>
+          <button class="btn btn-muted" id="btn-reset">重置模板</button>
+          <button class="btn btn-muted" id="btn-sample">插入示例欄位</button>
+        </div>
+
+        <h3 style="border-top:1px solid var(--line);padding-top:1.2rem">步驟四：查看與匯出</h3>
+        <div class="idea-output" id="idea-output" aria-live="polite">您的課程點子將會顯示在這裡...</div>
+
+        <div id="output-actions" class="output-actions">
+          <button class="btn" id="btn-copy">🚀 開啟 Google 文件（先自動複製，貼上即可）</button>
+          <button class="btn secondary" id="btn-export-doc">📄 匯出為 Word (.doc)</button>
+          <button class="btn secondary" id="btn-export-html">🗂️ 匯出為 HTML</button>
+          <button class="btn" id="btn-regenerate">🔁 重新生成</button>
+        </div>
+
+        <div id="error-panel" class="err" role="alert" style="display:none;margin-top:.6rem"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>此裝置累積已產生 <span id="idea-counter">0</span> 個點子！</p>
+    <p>資料來源：NPDL（New Pedagogies for Deep Learning）、中文版學生進程發展：臺灣 EDL 團隊。</p>
+    <p>AI 工具設計者：臺北市立內湖高級中學 洪譽。</p>
+  </footer>
+
+  <script>
+    // ========= 狀態 =========
+    let uploadedFile = null;
+    let ideaCounter = 0;
+    let counterElement;
+
+    // ========= 安全：用 JS 備援 C6 樣式（避免舊瀏覽器不支援 :has）=========
+    function wireC6Badges(){
+      document.querySelectorAll('#c6-selector input[type="checkbox"]').forEach(cb=>{
+        const label = cb.closest('label');
+        function updateStyle() {
+            label.classList.toggle('is-checked', cb.checked);
+        }
+        updateStyle(); // Set initial state
+        cb.addEventListener('change', updateStyle);
+      });
+    }
+
+    // ========= [功能版] 呼叫 Gemini AI API =========
+    async function callBackendGenerate(prompt, file) {
+      const apiKey = "AIzaSyB1BRk7S8xj6PTxWN3oKfkk079u8DoJbT8"; // 已插入您的 API 金鑰
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+      const parts = [{ text: prompt }];
+
+      if (file && file.data) {
+        // 從 data URL 中移除 'data:mime/type;base64,' 前綴
+        const base64Data = file.data.substring(file.data.indexOf(',') + 1);
+        parts.push({
+          inlineData: {
+            mimeType: file.mimeType,
+            data: base64Data
+          }
+        });
+      }
+
+      const payload = {
+        contents: [{ parts: parts }]
+      };
+
+      try {
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          const errorBody = await response.json();
+          console.error('API Error:', errorBody);
+          return { error: `API 請求失敗 (${response.status}): ${errorBody.error?.message || '未知錯誤'}` };
+        }
+
+        const result = await response.json();
+        const generatedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        
+        if (!generatedText) {
+          console.error("無效的回應格式:", result);
+          return { error: 'AI 未能產生有效的內容，請檢查 Prompt 或稍後再試。' };
+        }
+        
+        return generatedText;
+      } catch (err) {
+        console.error('Fetch Error:', err);
+        return { error: `網路連線錯誤，請檢查您的網路連線。 (${err.message})` };
+      }
+    }
+
+
+    // ========= 事件：檔案上傳 =========
+    function handleFileSelect(event){
+      const file = event.target.files[0];
+      if(!file) return;
+
+      const ALLOW = ['image/png','image/jpeg','application/pdf'];
+      const MAX_MB = 15;
+      const $err = document.getElementById('file-error');
+      $err.style.display='none'; $err.textContent='';
+
+      if(!ALLOW.includes(file.type)){
+        $err.textContent = '只支援 PNG / JPEG / PDF。';
+        $err.style.display='block';
+        event.target.value = '';
+        uploadedFile = null;
+        return;
+      }
+      if(file.size > MAX_MB * 1024 * 1024){
+        $err.textContent = `檔案必須小於 ${MAX_MB}MB。`;
+        $err.style.display='block';
+        event.target.value = '';
+        uploadedFile = null;
+        return;
+      }
+
+      document.getElementById('file-name-display').textContent =
+        `已選擇檔案：${file.name}（${(file.size/1024/1024).toFixed(1)} MB）`;
+
+      const reader = new FileReader();
+      reader.onload = (e)=>{
+        uploadedFile = { data:e.target.result, mimeType:file.type, name:file.name, size:file.size };
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ========= 工具：更新模板中的欄位 =========
+    function updatePromptInTextarea(){
+      const ta = document.getElementById('idea-prompt-input');
+      const lines = ta.value.split('\n');
+
+      const selectedCs = Array.from(document.querySelectorAll('#c6-selector input:checked'))
+        .map(cb => cb.value).join(', ') || '[請至少選擇一項核心素養]';
+      const grade = document.getElementById('grade-level').value || '[例如：國中二年級]';
+      const subject = document.getElementById('subject').value || '[例如：理化]';
+
+      const replaceLine = (key, val)=>{
+        const idx = lines.findIndex(l=>l.includes(key));
+        if(idx>=0) lines[idx] = `${key} ${val}`;
+      };
+      replaceLine('- **核心素養**:', selectedCs);
+      replaceLine('- **教學年段**:', grade);
+      replaceLine('- **教學科目**:', subject);
+
+      ta.value = lines.join('\n');
+    }
+    
+    // ========= 顯示 Toast 通知 =========
+    function showToast(message) {
+        const toast = document.createElement('div');
+        toast.className = 'toast-notification';
+        toast.textContent = message;
+        document.body.appendChild(toast);
+
+        // 觸發顯示動畫
+        setTimeout(() => {
+            toast.classList.add('show');
+        }, 10);
+
+        // 3秒後自動移除
+        setTimeout(() => {
+            toast.classList.remove('show');
+            toast.addEventListener('transitionend', () => toast.remove());
+        }, 3000);
+    }
+
+    // ========= 產生點子 =========
+    async function generateIdea(){
+      const outputDiv = document.getElementById('idea-output');
+      const actions = document.getElementById('output-actions');
+      const errPanel = document.getElementById('error-panel');
+      const generateBtn = document.getElementById('btn-generate');
+
+      if (typeof DOMPurify === 'undefined') {
+          showToast('錯誤：安全過濾元件載入失敗，請稍後再試。');
+          console.error("DOMPurify library is not loaded.");
+          return;
+      }
+
+      errPanel.style.display='none'; errPanel.textContent='';
+      actions.style.display='none';
+      generateBtn.disabled = true; // 禁用按鈕防止重複點擊
+      generateBtn.textContent = '生成中...';
+
+      const hasC6 = document.querySelectorAll('#c6-selector input:checked').length > 0;
+      const gradeVal = document.getElementById('grade-level').value.trim();
+      const subjectVal = document.getElementById('subject').value.trim();
+      if(!hasC6 || !gradeVal || !subjectVal){
+        showToast('請至少選擇一項核心素養，並填寫教學年段與科目。');
+        generateBtn.disabled = false;
+        generateBtn.innerHTML = '✨ 產生課程點子';
+        return;
+      }
+
+      const promptInput = document.getElementById('idea-prompt-input').value;
+      if(!promptInput.trim()){
+        showToast('請先填寫 AI 指令（咒語）！');
+        generateBtn.disabled = false;
+        generateBtn.innerHTML = '✨ 產生課程點子';
+        return;
+      }
+
+      outputDiv.innerHTML = '<div class="spinner" aria-label="載入中"></div>';
+
+      const fileNote = uploadedFile ? '\n\n請務必參考我所上傳的檔案內容來進行設計。' : '';
+      const finalPrompt =
+`${promptInput}${fileNote}
+
+【輸出規格極重要】
+- 請只輸出「乾淨的 HTML」，不得含有 Markdown、\`\`\`、<script> 或 on* 事件。
+- 使用 <strong> 強調、<h3> 段落標題、<ul>/<li> 列表、<p> 段落等基本標籤。
+- 不得輸出任何外部樣式或腳本。
+- 若無明確時事，預設以臺灣校園脈絡設計活動。`;
+
+      // 呼叫真實的後端代理
+      const result = await callBackendGenerate(finalPrompt, uploadedFile);
+
+      generateBtn.disabled = false;
+      generateBtn.innerHTML = '✨ 產生課程點子';
+
+      // 失敗保護
+      if(typeof result === 'object' && result?.error){
+        outputDiv.textContent = 'AI 沒有回傳內容或發生錯誤，請稍後重試。';
+        errPanel.textContent = result.error;
+        errPanel.style.display='block';
+        actions.style.display='flex';
+        return;
+      }
+
+      let generatedHTML = String(result || '').trim();
+
+      // DOMPurify 清洗（白名單）
+      const clean = DOMPurify.sanitize(generatedHTML, {
+        ALLOWED_TAGS: ['h3','strong','p','ul','ol','li','br','a','em','b','i','u','span','div','table','thead','tbody','tr','th','td'],
+        ALLOWED_ATTR: ['href','target','rel']
+      });
+
+      if(!clean){
+        outputDiv.textContent = '產出為空，請調整輸入內容後再試。';
+        actions.style.display='flex';
+        return;
+      }
+
+      outputDiv.innerHTML = clean;
+      actions.style.display='flex';
+
+      // 計數
+      ideaCounter++;
+      counterElement.textContent = ideaCounter;
+      localStorage.setItem('ideaCounter', String(ideaCounter));
+    }
+
+    // ========= 複製到剪貼簿並開 Google Docs =========
+    async function copyOutputForDocs(){
+      const html = document.getElementById('idea-output').innerHTML;
+      const text = document.getElementById('idea-output').innerText;
+
+      try{
+         // 使用 execCommand 作為 iframe 環境下的可靠方法
+         const listener = (ev)=>{
+           ev.preventDefault();
+           ev.clipboardData.setData('text/html', html);
+           ev.clipboardData.setData('text/plain', text);
+         };
+         document.addEventListener('copy', listener);
+         document.execCommand('copy');
+         document.removeEventListener('copy', listener);
+         
+        showToast('教案內容已複製！將開啟 Google 文件分頁。');
+      }catch(e){
+        console.error('複製失敗:', e);
+        showToast('複製失敗，您的瀏覽器可能不支援此操作。');
+      }
+
+      const w = window.open('https://docs.google.com/document/create','_blank','noopener');
+      if(w) w.opener = null;
+    }
+
+    // ========= 匯出：Word .doc =========
+    function exportOutputAsDoc(){
+      const html = document.getElementById('idea-output').innerHTML || '<p>(空白)</p>';
+      const header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' "+
+        "xmlns:w='urn:schemas-microsoft-com:office:word' "+
+        "xmlns='http://www.w3.org/TR/REC-html40'><head><meta charset='utf-8'><title>課程點子匯出</title></head><body>";
+      const footer = "</body></html>";
+      const blob = new Blob([header+html+footer], {type:'application/msword'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ai_course_idea.doc';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // ========= 匯出：純 HTML =========
+    function exportOutputAsHTML(){
+      const content = document.getElementById('idea-output').innerHTML || '<p>(空白)</p>';
+      const doc = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><title>課程點子</title><style>body{font-family:sans-serif;line-height:1.6;}h3{color:#0056b3;border-bottom:1px solid #ddd;padding-bottom:5px;}ul{padding-left:20px;}</style></head><body><h1>課程點子</h1>${content}</body></html>`;
+      const blob = new Blob([doc], {type:'text/html'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'ai_course_idea.html';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(a.href);
+    }
+
+    // ========= UI 綁定 =========
+    window.addEventListener('load', ()=>{
+      // 初始模板
+      const initialTemplate =
+`你是一位頂尖的課程設計師，專長是將 NPDL 的 6C 核心素養融入教學活動。
+
+**重要核心指令**：在設計課程時，你**必須**參考「NPDL 6Cs 學生版學習進程」的指標，並在活動說明中，融入「萌芽」或「發展」階段的學生行為描述，讓老師可觀察可評量。
+
+我的課程資訊如下：
+- **核心素養**: [請至少選擇一項核心素養]
+- **教學年段**: [例如：國中二年級]
+- **教學科目**: [例如：理化]
+- **教學章節**: [例如：氧化反應]
+- **教學知識點**: [例如：生鏽]
+- **教學時間**: [例如：20分鐘]
+
+請根據 2025 年的真實時事（如教育、永續、科學/科技）進行連結；若未提供明確時事，請以「臺灣校園脈絡」為主。並以「擷取訊息 → 分析歸納 → 反思評鑑」的架構設計課程與活動，輸出乾淨 HTML（僅限 h3/strong/p/ul/ol/li/br/a 等基本標籤）。`;
+
+      const ta = document.getElementById('idea-prompt-input');
+      ta.value = initialTemplate;
+
+      // 綁定欄位即時更新模板
+      document.querySelectorAll('#c6-selector input, #grade-level, #subject').forEach(el=>{
+        el.addEventListener('input', updatePromptInTextarea);
+        el.addEventListener('change', updatePromptInTextarea); // For checkboxes
+      });
+
+      // C6 標籤樣式備援
+      wireC6Badges();
+
+      // 計數器
+      counterElement = document.getElementById('idea-counter');
+      ideaCounter = parseInt(localStorage.getItem('ideaCounter') || '0', 10);
+      counterElement.textContent = ideaCounter;
+
+      // 按鈕
+      document.getElementById('btn-file').addEventListener('click', ()=>{
+        document.getElementById('file-upload-input').click();
+      });
+      document.getElementById('file-upload-input').addEventListener('change', handleFileSelect);
+      document.getElementById('btn-generate').addEventListener('click', generateIdea);
+      document.getElementById('btn-reset').addEventListener('click', ()=>{
+        ta.value = initialTemplate;
+        updatePromptInTextarea();
+      });
+      document.getElementById('btn-sample').addEventListener('click', ()=>{
+        const g = document.getElementById('grade-level');
+        const s = document.getElementById('subject');
+        if(!g.value) g.value = '國中二年級';
+        if(!s.value) s.value = '理化';
+        // 勾選範例 C6
+        const sampleC6 = ['批判思考 (Critical Thinking)', '協作 (Collaboration)'];
+        document.querySelectorAll('#c6-selector input').forEach(cb => {
+            cb.checked = sampleC6.includes(cb.value);
+        });
+        wireC6Badges(); // 更新樣式
+        updatePromptInTextarea();
+      });
+      document.getElementById('btn-copy').addEventListener('click', copyOutputForDocs);
+      document.getElementById('btn-export-doc').addEventListener('click', exportOutputAsDoc);
+      document.getElementById('btn-export-html').addEventListener('click', exportOutputAsHTML);
+      document.getElementById('btn-regenerate').addEventListener('click', generateIdea);
+    });
+  </script>
+</body>
+</html>
+
